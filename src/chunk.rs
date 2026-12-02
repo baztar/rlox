@@ -73,11 +73,6 @@ impl Chunk {
 
         offset + 1
     }
-    // pub fn free(&mut self) {
-    //     self.code.clear();
-    //     self.lines.clear();
-    //     self.constants.clear();
-    // }
 }
 
 #[derive(Debug, Clone, Copy)]

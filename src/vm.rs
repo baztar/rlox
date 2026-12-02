@@ -1,4 +1,5 @@
 use crate::chunk::{Chunk, OpCode};
+use crate::compiler::Compiler;
 use crate::value::Value;
 
 const STACK_MAX: usize = 256;
@@ -42,9 +43,11 @@ impl Vm {
         }
     }
 
-    pub fn interpret(&mut self, chunk: Chunk) -> Result<(), Error> {
-        self.chunk = chunk;
-        self.run()
+    pub fn interpret(&mut self, source: &str) -> Result<(), Error> {
+        let compiler = Compiler::new();
+        compiler.compile(source);
+
+        Ok(())
     }
 
     fn run(&mut self) -> Result<(), Error> {
@@ -97,10 +100,6 @@ impl Vm {
         let index = self.read_byte();
 
         self.chunk.constants[index as usize]
-    }
-
-    pub fn free(&mut self) {
-        self.stack.top = 0;
     }
 }
 

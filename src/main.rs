@@ -1,36 +1,52 @@
-use crate::chunk::{Chunk, OpCode};
+use std::env;
+use std::ffi::OsString;
+use std::io::Write;
+use std::process::ExitCode;
+
 use crate::vm::Vm;
 
 mod chunk;
+mod compiler;
+mod scanner;
 mod value;
 mod vm;
 
-fn main() {
+fn main() -> Result<(), ExitCode> {
     let mut vm = Vm::new();
 
-    let mut chunk = Chunk::new();
+    let args: Vec<_> = env::args_os().skip(1).collect();
 
-    let constant = chunk.add_constant(1.2);
-    chunk.write(OpCode::Constant as u8, 123);
-    chunk.write(constant, 123);
+    if args.len() == 0 {
+        repl(&mut vm)?;
+    } else if args.len() == 1 {
+        run_file(&mut vm, &args[0])?;
+    } else {
+        eprintln!("Usage: rlox [script]");
+        return Err(ExitCode::from(64));
+    }
 
-    let constant = chunk.add_constant(3.4);
-    chunk.write(OpCode::Constant as u8, 123);
-    chunk.write(constant, 123);
+    Ok(())
+}
 
-    chunk.write(OpCode::Add as u8, 123);
+fn repl(vm: &mut Vm) -> Result<(), ExitCode> {
+    loop {
+        let mut line = String::new();
+        print!("> ");
+        std::io::stdout().flush().unwrap();
+        std::io::stdin().read_line(&mut line).unwrap();
+        if line.trim().is_empty() {
+            break Ok(());
+        }
+        _ = vm.interpret(&line)
+    }
+}
 
-    let constant = chunk.add_constant(5.6);
-    chunk.write(OpCode::Constant as u8, 123);
-    chunk.write(constant, 123);
+fn run_file(vm: &mut Vm, path: &OsString) -> Result<(), ExitCode> {
+    let content = std::fs::read_to_string(path).map_err(|_| {
+        eprintln!("Should have been able to read the file");
+        ExitCode::from(64)
+    })?;
+    vm.interpret(&content).map_err(|_| ExitCode::from(70))?;
 
-    chunk.write(OpCode::Divide as u8, 123);
-    chunk.write(OpCode::Negate as u8, 123);
-
-    chunk.write(OpCode::Return as u8, 123);
-
-    chunk.disassemble("test chunk");
-    vm.interpret(chunk.clone()).unwrap();
-
-    vm.free();
+    Ok(())
 }
