@@ -16,7 +16,7 @@ fn main() -> Result<(), ExitCode> {
 
     let args: Vec<_> = env::args_os().skip(1).collect();
 
-    if args.len() == 0 {
+    if args.is_empty() {
         repl(&mut vm)?;
     } else if args.len() == 1 {
         run_file(&mut vm, &args[0])?;
@@ -37,7 +37,7 @@ fn repl(vm: &mut Vm) -> Result<(), ExitCode> {
         if line.trim().is_empty() {
             break Ok(());
         }
-        _ = vm.interpret(&line)
+        _ = vm.interpret(&line);
     }
 }
 

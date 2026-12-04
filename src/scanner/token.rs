@@ -1,29 +1,29 @@
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 pub struct Token<'a> {
     pub ttype: TokenType,
-    pub lexeme: Option<&'a str>,
+    pub lexeme: &'a str,
     pub line: usize,
 }
 
 impl<'a> Token<'a> {
-    pub fn new(ttype: TokenType, lexeme: Option<&'a str>, line: usize) -> Self {
+    pub fn new(ttype: TokenType, line: usize, lexeme: &'a str) -> Self {
         Self {
             ttype,
-            lexeme,
             line,
+            lexeme,
         }
     }
 
     pub fn error(message: &'a str, line: usize) -> Self {
         Self {
             ttype: TokenType::Error,
-            lexeme: Some(message),
+            lexeme: message,
             line,
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TokenType {
     // Single-character tokens.
     LeftParen,

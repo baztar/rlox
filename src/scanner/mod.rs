@@ -1,8 +1,10 @@
 use std::iter::Peekable;
 use std::str::CharIndices;
 
+pub use crate::scanner::error::Error;
 pub use crate::scanner::token::{Token, TokenType};
 
+mod error;
 mod token;
 
 pub struct Scanner<'a> {
@@ -22,68 +24,68 @@ impl<'a> Scanner<'a> {
         }
     }
 
-    pub fn scan_token(&mut self) -> Token<'_> {
+    pub fn scan_token(&mut self) -> Result<Token<'a>, Error> {
         self.skip_whitespace();
         self.start = self.current();
 
         let c = self.advance();
 
         if Self::is_alpha(c) {
-            return self.identifier();
+            return Ok(self.identifier());
         }
         if Self::is_digit(c) {
-            return self.number();
+            return Ok(self.number());
         }
 
         match c {
-            None => Token::new(TokenType::Eof, None, self.line),
+            None => Ok(Token::new(TokenType::Eof, self.line, "")),
             Some(c) => match c {
-                '(' => self.make_token(TokenType::LeftParen),
-                ')' => self.make_token(TokenType::RightParen),
-                '{' => self.make_token(TokenType::LeftBrace),
-                '}' => self.make_token(TokenType::RightBrace),
-                ';' => self.make_token(TokenType::Semicolon),
-                ',' => self.make_token(TokenType::Comma),
-                '.' => self.make_token(TokenType::Dot),
-                '-' => self.make_token(TokenType::Minus),
-                '+' => self.make_token(TokenType::Plus),
-                '/' => self.make_token(TokenType::Slash),
-                '*' => self.make_token(TokenType::Star),
+                '(' => Ok(self.make_token(TokenType::LeftParen)),
+                ')' => Ok(self.make_token(TokenType::RightParen)),
+                '{' => Ok(self.make_token(TokenType::LeftBrace)),
+                '}' => Ok(self.make_token(TokenType::RightBrace)),
+                ';' => Ok(self.make_token(TokenType::Semicolon)),
+                ',' => Ok(self.make_token(TokenType::Comma)),
+                '.' => Ok(self.make_token(TokenType::Dot)),
+                '-' => Ok(self.make_token(TokenType::Minus)),
+                '+' => Ok(self.make_token(TokenType::Plus)),
+                '/' => Ok(self.make_token(TokenType::Slash)),
+                '*' => Ok(self.make_token(TokenType::Star)),
                 '!' => {
                     if self.r#match('=') {
-                        self.make_token(TokenType::BangEqual)
+                        Ok(self.make_token(TokenType::BangEqual))
                     } else {
-                        self.make_token(TokenType::Bang)
+                        Ok(self.make_token(TokenType::Bang))
                     }
                 }
                 '=' => {
                     if self.r#match('=') {
-                        self.make_token(TokenType::EqualEqual)
+                        Ok(self.make_token(TokenType::EqualEqual))
                     } else {
-                        self.make_token(TokenType::Equal)
+                        Ok(self.make_token(TokenType::Equal))
                     }
                 }
                 '<' => {
                     if self.r#match('=') {
-                        self.make_token(TokenType::LessEqual)
+                        Ok(self.make_token(TokenType::LessEqual))
                     } else {
-                        self.make_token(TokenType::Less)
+                        Ok(self.make_token(TokenType::Less))
                     }
                 }
                 '>' => {
                     if self.r#match('=') {
-                        self.make_token(TokenType::GreaterEqual)
+                        Ok(self.make_token(TokenType::GreaterEqual))
                     } else {
-                        self.make_token(TokenType::Greater)
+                        Ok(self.make_token(TokenType::Greater))
                     }
                 }
-                '"' => self.string(),
-                _ => Token::error("Unexpected character.", self.line),
+                '"' => Ok(self.string()),
+                _ => Err(Error::new("Unexpected character.", c, self.line)),
             },
         }
     }
 
-    fn string(&mut self) -> Token<'_> {
+    fn string(&mut self) -> Token<'a> {
         loop {
             match self.peek() {
                 Some('"') => {
@@ -101,7 +103,7 @@ impl<'a> Scanner<'a> {
         }
     }
 
-    fn number(&mut self) -> Token<'_> {
+    fn number(&mut self) -> Token<'a> {
         while Self::is_digit(self.peek()) {
             self.advance();
         }
@@ -120,7 +122,7 @@ impl<'a> Scanner<'a> {
         self.make_token(TokenType::Number)
     }
 
-    fn identifier(&mut self) -> Token<'_> {
+    fn identifier(&mut self) -> Token<'a> {
         while Self::is_alpha(self.peek()) || Self::is_digit(self.peek()) {
             self.advance();
         }
@@ -172,7 +174,7 @@ impl<'a> Scanner<'a> {
     }
 
     fn check_keyword(pos: usize, identifier: &str, keyword: &str, ttype: TokenType) -> TokenType {
-        if &identifier[pos..] == &keyword[pos..] {
+        if identifier[pos..] == keyword[pos..] {
             ttype
         } else {
             TokenType::Identifier
@@ -236,13 +238,12 @@ impl<'a> Scanner<'a> {
         }
     }
 
-    fn content(&mut self) -> &'_ str {
+    fn content(&mut self) -> &'a str {
         &self.source[self.start..self.current()]
     }
 
-    fn make_token(&mut self, ttype: TokenType) -> Token<'_> {
-        let line = self.line;
-        Token::new(ttype, Some(self.content()), line)
+    fn make_token(&mut self, ttype: TokenType) -> Token<'a> {
+        Token::new(ttype, self.line, self.content())
     }
 
     fn is_digit(c: Option<char>) -> bool {

@@ -21,12 +21,13 @@ impl Chunk {
         self.lines.push(line);
     }
 
-    pub fn add_constant(&mut self, value: Value) -> u8 {
+    pub fn add_constant(&mut self, value: Value) -> usize {
         self.constants.push(value);
 
-        (self.constants.len() - 1) as u8
+        self.constants.len() - 1
     }
 
+    #[cfg(any(feature = "trace", feature = "dump"))]
     pub fn disassemble(&self, name: &str) {
         println!("== {name} ==");
 
@@ -36,6 +37,7 @@ impl Chunk {
         }
     }
 
+    #[cfg(any(feature = "trace", feature = "dump"))]
     pub fn disassemble_instruction(&self, offset: usize) -> usize {
         print!("{offset:04} ");
         if offset > 0 && self.lines[offset] == self.lines[offset - 1] {
@@ -57,6 +59,7 @@ impl Chunk {
         }
     }
 
+    #[cfg(any(feature = "trace", feature = "dump"))]
     fn constant_instruction(&self, code: OpCode, offset: usize) -> usize {
         let constant = self.code[offset + 1];
         println!(
@@ -68,6 +71,7 @@ impl Chunk {
         offset + 2
     }
 
+    #[cfg(any(feature = "trace", feature = "dump"))]
     fn simple_instruction(&self, instruction: OpCode, offset: usize) -> usize {
         println!("{instruction}");
 

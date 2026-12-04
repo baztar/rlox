@@ -1,5 +1,5 @@
 use crate::chunk::{Chunk, OpCode};
-use crate::compiler::Compiler;
+use crate::compiler::{self, Compiler};
 use crate::value::Value;
 
 const STACK_MAX: usize = 256;
@@ -44,10 +44,13 @@ impl Vm {
     }
 
     pub fn interpret(&mut self, source: &str) -> Result<(), Error> {
-        let compiler = Compiler::new();
-        compiler.compile(source);
+        let mut chunk = Chunk::new();
+        let compiler = Compiler::new(source, &mut chunk);
+        compiler.compile().map_err(Error::Compile)?;
 
-        Ok(())
+        self.chunk = chunk;
+
+        self.run()
     }
 
     fn run(&mut self) -> Result<(), Error> {
@@ -60,12 +63,15 @@ impl Vm {
         }
 
         loop {
-            print!("          ");
-            for index in 0..self.stack.top {
-                print!("[ {} ]", self.stack.stack[index]);
+            #[cfg(feature = "trace")]
+            {
+                print!("          ");
+                for index in 0..self.stack.top {
+                    print!("[ {} ]", self.stack.stack[index]);
+                }
+                println!();
+                self.chunk.disassemble_instruction(self.ip);
             }
-            println!();
-            self.chunk.disassemble_instruction(self.ip);
 
             let instruction: OpCode = self.read_byte().into();
             match instruction {
@@ -105,6 +111,6 @@ impl Vm {
 
 #[derive(Debug)]
 pub enum Error {
-    Compile,
+    Compile(compiler::Error),
     Runtime,
 }
