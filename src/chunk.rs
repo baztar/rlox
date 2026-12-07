@@ -3,7 +3,7 @@ use crate::value::Value;
 #[derive(Debug, Clone)]
 pub struct Chunk {
     pub code: Vec<u8>,
-    lines: Vec<usize>,
+    pub lines: Vec<usize>,
     pub constants: Vec<Value>,
 }
 
@@ -50,10 +50,17 @@ impl Chunk {
 
         match instruction {
             OpCode::Constant => self.constant_instruction(instruction, offset),
+            OpCode::Nil => self.simple_instruction(instruction, offset),
+            OpCode::True => self.simple_instruction(instruction, offset),
+            OpCode::False => self.simple_instruction(instruction, offset),
+            OpCode::Equal => self.simple_instruction(instruction, offset),
+            OpCode::Greater => self.simple_instruction(instruction, offset),
+            OpCode::Less => self.simple_instruction(instruction, offset),
             OpCode::Add => self.simple_instruction(instruction, offset),
             OpCode::Subtract => self.simple_instruction(instruction, offset),
             OpCode::Multiply => self.simple_instruction(instruction, offset),
             OpCode::Divide => self.simple_instruction(instruction, offset),
+            OpCode::Not => self.simple_instruction(instruction, offset),
             OpCode::Negate => self.simple_instruction(instruction, offset),
             OpCode::Return => self.simple_instruction(instruction, offset),
         }
@@ -83,10 +90,17 @@ impl Chunk {
 #[repr(u8)]
 pub enum OpCode {
     Constant,
+    Nil,
+    True,
+    False,
+    Equal,
+    Greater,
+    Less,
     Add,
     Subtract,
     Multiply,
     Divide,
+    Not,
     Negate,
     Return,
 }
@@ -95,12 +109,19 @@ impl From<u8> for OpCode {
     fn from(value: u8) -> Self {
         match value {
             0 => Self::Constant,
-            1 => Self::Add,
-            2 => Self::Subtract,
-            3 => Self::Multiply,
-            4 => Self::Divide,
-            5 => Self::Negate,
-            6 => Self::Return,
+            1 => Self::Nil,
+            2 => Self::True,
+            3 => Self::False,
+            4 => Self::Equal,
+            5 => Self::Greater,
+            6 => Self::Less,
+            7 => Self::Add,
+            8 => Self::Subtract,
+            9 => Self::Multiply,
+            10 => Self::Divide,
+            11 => Self::Not,
+            12 => Self::Negate,
+            13 => Self::Return,
             _ => unreachable!(),
         }
     }

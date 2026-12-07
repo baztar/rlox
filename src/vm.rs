@@ -5,26 +5,30 @@ use crate::value::Value;
 const STACK_MAX: usize = 256;
 
 struct Stack {
-    stack: [Value; STACK_MAX],
+    inner: [Value; STACK_MAX],
     top: usize,
 }
 
 impl Stack {
     fn new() -> Self {
         Self {
-            stack: [0.0; STACK_MAX],
+            inner: [Value::Nil; STACK_MAX],
             top: 0,
         }
     }
 
     fn push(&mut self, value: Value) {
-        self.stack[self.top] = value;
+        self.inner[self.top] = value;
         self.top += 1;
     }
 
     fn pop(&mut self) -> Value {
         self.top -= 1;
-        self.stack[self.top]
+        self.inner[self.top]
+    }
+
+    fn peek(&self, distance: usize) -> Value {
+        self.inner[self.top - 1 - distance]
     }
 }
 
@@ -49,17 +53,22 @@ impl Vm {
         compiler.compile().map_err(Error::Compile)?;
 
         self.chunk = chunk;
+        self.ip = 0;
 
         self.run()
     }
 
     fn run(&mut self) -> Result<(), Error> {
         macro_rules! binary_op {
-            ($op:tt) => {{
-                let b: f64 = self.stack.pop();
-                let a: f64 = self.stack.pop();
-                self.stack.push(a $op b);
-         } };
+            ($value:path, $op:tt) => {{
+                if let Value::Number(b) = self.stack.peek(0) && let Value::Number(a) = self.stack.peek(1) {
+                    self.stack.pop();
+                    self.stack.pop();
+                    self.stack.push($value(a $op b));
+                } else {
+                    return Err(self.runtime_error("Operands must be numbers."));
+                }
+            }};
         }
 
         loop {
@@ -67,7 +76,7 @@ impl Vm {
             {
                 print!("          ");
                 for index in 0..self.stack.top {
-                    print!("[ {} ]", self.stack.stack[index]);
+                    print!("[ {} ]", self.stack.inner[index]);
                 }
                 println!();
                 self.chunk.disassemble_instruction(self.ip);
@@ -79,13 +88,31 @@ impl Vm {
                     let value = self.read_constant();
                     self.stack.push(value);
                 }
-                OpCode::Add => binary_op!(+),
-                OpCode::Subtract => binary_op!(-),
-                OpCode::Multiply => binary_op!(*),
-                OpCode::Divide => binary_op!(/),
+                OpCode::Nil => self.stack.push(Value::Nil),
+                OpCode::True => self.stack.push(Value::Bool(true)),
+                OpCode::False => self.stack.push(Value::Bool(false)),
+                OpCode::Equal => {
+                    let b = self.stack.pop();
+                    let a = self.stack.pop();
+                    self.stack.push(Value::Bool(Value::equals(a, b)))
+                }
+                OpCode::Greater => binary_op!(Value::Bool, >),
+                OpCode::Less => binary_op!(Value::Bool, <),
+                OpCode::Add => binary_op!(Value::Number, +),
+                OpCode::Subtract => binary_op!(Value::Number, -),
+                OpCode::Multiply => binary_op!(Value::Number, *),
+                OpCode::Divide => binary_op!(Value::Number, /),
+                OpCode::Not => {
+                    let v = self.stack.pop();
+                    self.stack.push(Value::Bool(Value::is_falsey(v)))
+                }
                 OpCode::Negate => {
-                    let value = self.stack.pop();
-                    self.stack.push(-value);
+                    if let Value::Number(num) = self.stack.peek(0) {
+                        self.stack.pop();
+                        self.stack.push(Value::Number(-num));
+                    } else {
+                        return Err(self.runtime_error("Operand must be a number."));
+                    }
                 }
                 OpCode::Return => {
                     println!("{:.6}", self.stack.pop());
@@ -106,6 +133,14 @@ impl Vm {
         let index = self.read_byte();
 
         self.chunk.constants[index as usize]
+    }
+
+    fn runtime_error(&mut self, message: &str) -> Error {
+        let line = self.chunk.lines[self.ip - 1];
+        eprintln!("{message}");
+        eprintln!("[line {line}] in script");
+
+        Error::Runtime
     }
 }
 

@@ -56,10 +56,10 @@ impl ParseRule {
 }
 
 const RULES: [ParseRule; 40] = [
-    ParseRule::prefix(|compiler| compiler.grouping(), Precedence::None), //left paren
-    ParseRule::neither(),                                                //right paren
-    ParseRule::neither(),                                                //left brace
-    ParseRule::neither(),                                                //right brace
+    ParseRule::prefix(|compiler| compiler.grouping(), Precedence::None), // left paren
+    ParseRule::neither(),                                                // right paren
+    ParseRule::neither(),                                                // left brace
+    ParseRule::neither(),                                                // right brace
     ParseRule::neither(),                                                // comma
     ParseRule::neither(),                                                // dot
     ParseRule::both(
@@ -67,35 +67,35 @@ const RULES: [ParseRule; 40] = [
         |compiler| compiler.binary(),
         Precedence::Term,
     ), // minus
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Term),    //plus
-    ParseRule::neither(),                                                //semicolon
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Factor),  //slash
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Factor),  //star
-    ParseRule::neither(),                                                // bang
-    ParseRule::neither(),                                                //bang equal
-    ParseRule::neither(),                                                //equal
-    ParseRule::neither(),                                                //equal equal
-    ParseRule::neither(),                                                // greater
-    ParseRule::neither(),                                                //greater equal
-    ParseRule::neither(),                                                //less
-    ParseRule::neither(),                                                //less equal
-    ParseRule::neither(),                                                //identifier
-    ParseRule::neither(),                                                //string
+    ParseRule::infix(|compiler| compiler.binary(), Precedence::Term),    // plus
+    ParseRule::neither(),                                                // semicolon
+    ParseRule::infix(|compiler| compiler.binary(), Precedence::Factor),  // slash
+    ParseRule::infix(|compiler| compiler.binary(), Precedence::Factor),  // star
+    ParseRule::prefix(|compiler| compiler.unary(), Precedence::None),    // bang
+    ParseRule::infix(|compiler| compiler.binary(), Precedence::Equality), // bang equal
+    ParseRule::neither(),                                                // equal
+    ParseRule::infix(|compiler| compiler.binary(), Precedence::Equality), // equal equal
+    ParseRule::infix(|compiler| compiler.binary(), Precedence::Comparison), // greater
+    ParseRule::infix(|compiler| compiler.binary(), Precedence::Comparison), // greater equal
+    ParseRule::infix(|compiler| compiler.binary(), Precedence::Comparison), // less
+    ParseRule::infix(|compiler| compiler.binary(), Precedence::Comparison), // less equal
+    ParseRule::neither(),                                                // identifier
+    ParseRule::neither(),                                                // string
     ParseRule::prefix(|compiler| compiler.number(), Precedence::None),   // number
     ParseRule::neither(),                                                // and
     ParseRule::neither(),                                                // class
     ParseRule::neither(),                                                // else
-    ParseRule::neither(),                                                // false
+    ParseRule::prefix(|compiler| compiler.literal(), Precedence::None),  // false
     ParseRule::neither(),                                                // for
     ParseRule::neither(),                                                // fun
     ParseRule::neither(),                                                // if
-    ParseRule::neither(),                                                // nil
+    ParseRule::prefix(|compiler| compiler.literal(), Precedence::None),  // nil
     ParseRule::neither(),                                                // or
     ParseRule::neither(),                                                // print
     ParseRule::neither(),                                                // return
     ParseRule::neither(),                                                // super
     ParseRule::neither(),                                                // this
-    ParseRule::neither(),                                                // true
+    ParseRule::prefix(|compiler| compiler.literal(), Precedence::None),  // true
     ParseRule::neither(),                                                // var
     ParseRule::neither(),                                                // while
     ParseRule::neither(),                                                // error
