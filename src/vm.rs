@@ -2,38 +2,8 @@ use crate::chunk::{Chunk, OpCode};
 use crate::compiler::{self, Compiler};
 use crate::value::Value;
 
-const STACK_MAX: usize = 256;
-
-struct Stack {
-    inner: [Value; STACK_MAX],
-    top: usize,
-}
-
-impl Stack {
-    fn new() -> Self {
-        Self {
-            inner: [Value::Nil; STACK_MAX],
-            top: 0,
-        }
-    }
-
-    fn push(&mut self, value: Value) {
-        self.inner[self.top] = value;
-        self.top += 1;
-    }
-
-    fn pop(&mut self) -> Value {
-        self.top -= 1;
-        self.inner[self.top]
-    }
-
-    fn peek(&self, distance: usize) -> Value {
-        self.inner[self.top - 1 - distance]
-    }
-}
-
 pub struct Vm {
-    stack: Stack,
+    stack: Vec<Value>,
     chunk: Chunk,
     ip: usize,
 }
@@ -41,7 +11,7 @@ pub struct Vm {
 impl Vm {
     pub fn new() -> Self {
         Self {
-            stack: Stack::new(),
+            stack: Vec::new(),
             chunk: Chunk::new(),
             ip: 0,
         }
@@ -61,12 +31,15 @@ impl Vm {
     fn run(&mut self) -> Result<(), Error> {
         macro_rules! binary_op {
             ($value:path, $op:tt) => {{
-                if let Value::Number(b) = self.stack.peek(0) && let Value::Number(a) = self.stack.peek(1) {
-                    self.stack.pop();
-                    self.stack.pop();
-                    self.stack.push($value(a $op b));
-                } else {
-                    return Err(self.runtime_error("Operands must be numbers."));
+                match (self.peek(0), self.peek(1)) {
+                    (&Value::Number(b), &Value::Number(a)) => {
+                        self.pop()?;
+                        self.pop()?;
+                        self.push($value(a $op b));
+                    },
+                    _ => {
+                        return Err(self.runtime_error("Operands must be numbers."));
+                    }
                 }
             }};
         }
@@ -75,8 +48,8 @@ impl Vm {
             #[cfg(feature = "trace")]
             {
                 print!("          ");
-                for index in 0..self.stack.top {
-                    print!("[ {} ]", self.stack.inner[index]);
+                for index in 0..self.stack.len() {
+                    print!("[ {} ]", self.stack[index]);
                 }
                 println!();
                 self.chunk.disassemble_instruction(self.ip);
@@ -85,37 +58,57 @@ impl Vm {
             let instruction: OpCode = self.read_byte().into();
             match instruction {
                 OpCode::Constant => {
-                    let value = self.read_constant();
-                    self.stack.push(value);
+                    let value = self.read_constant().clone();
+                    self.push(value);
                 }
-                OpCode::Nil => self.stack.push(Value::Nil),
-                OpCode::True => self.stack.push(Value::Bool(true)),
-                OpCode::False => self.stack.push(Value::Bool(false)),
+                OpCode::Nil => self.push(Value::Nil),
+                OpCode::True => self.push(Value::Bool(true)),
+                OpCode::False => self.push(Value::Bool(false)),
                 OpCode::Equal => {
-                    let b = self.stack.pop();
-                    let a = self.stack.pop();
-                    self.stack.push(Value::Bool(Value::equals(a, b)))
+                    let b = self.pop()?;
+                    let a = self.pop()?;
+                    self.push(Value::Bool(Value::equals(a, b)))
                 }
                 OpCode::Greater => binary_op!(Value::Bool, >),
                 OpCode::Less => binary_op!(Value::Bool, <),
-                OpCode::Add => binary_op!(Value::Number, +),
+                OpCode::Add => match (self.peek(0), self.peek(1)) {
+                    (&Value::Number(b), &Value::Number(a)) => {
+                        self.pop()?;
+                        self.pop()?;
+                        self.push(Value::Number(a + b));
+                    }
+                    (Value::String(a), Value::String(b)) => {
+                        let mut concatenated = String::with_capacity(a.len() + b.len());
+                        concatenated.push_str(b);
+                        concatenated.push_str(a);
+
+                        self.pop()?;
+                        self.pop()?;
+                        self.push(Value::String(concatenated))
+                    }
+                    _ => {
+                        return Err(
+                            self.runtime_error("Operands must be two numbers or two strings.")
+                        );
+                    }
+                },
                 OpCode::Subtract => binary_op!(Value::Number, -),
                 OpCode::Multiply => binary_op!(Value::Number, *),
                 OpCode::Divide => binary_op!(Value::Number, /),
                 OpCode::Not => {
-                    let v = self.stack.pop();
-                    self.stack.push(Value::Bool(Value::is_falsey(v)))
+                    let v = self.pop()?;
+                    self.push(Value::Bool(Value::is_falsey(v)))
                 }
                 OpCode::Negate => {
-                    if let Value::Number(num) = self.stack.peek(0) {
-                        self.stack.pop();
-                        self.stack.push(Value::Number(-num));
+                    if let &Value::Number(num) = self.peek(0) {
+                        self.pop()?;
+                        self.push(Value::Number(-num));
                     } else {
                         return Err(self.runtime_error("Operand must be a number."));
                     }
                 }
                 OpCode::Return => {
-                    println!("{:.6}", self.stack.pop());
+                    println!("{:.6}", self.pop()?);
                     return Ok(());
                 }
             }
@@ -129,10 +122,24 @@ impl Vm {
         byte
     }
 
-    fn read_constant(&mut self) -> Value {
+    fn read_constant(&mut self) -> &Value {
         let index = self.read_byte();
 
-        self.chunk.constants[index as usize]
+        &self.chunk.constants[index as usize]
+    }
+
+    fn peek(&self, distance: usize) -> &Value {
+        &self.stack[self.stack.len() - 1 - distance]
+    }
+
+    fn pop(&mut self) -> Result<Value, Error> {
+        self.stack
+            .pop()
+            .ok_or_else(|| self.runtime_error("Stack is empty!"))
+    }
+
+    fn push(&mut self, value: Value) {
+        self.stack.push(value)
     }
 
     fn runtime_error(&mut self, message: &str) -> Error {

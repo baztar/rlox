@@ -80,6 +80,12 @@ impl<'a> Compiler<'a> {
         self.emit_constant(Value::Number(value));
     }
 
+    fn string(&mut self) {
+        let lexeme = self.parser.previous.lexeme;
+        let val = String::from(&lexeme[1..lexeme.len() - 1]);
+        self.emit_constant(Value::String(val));
+    }
+
     fn grouping(&mut self) {
         self.expression();
         self.consume(TokenType::RightParen, "Expect ')' after expression.");

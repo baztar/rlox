@@ -80,7 +80,7 @@ const RULES: [ParseRule; 40] = [
     ParseRule::infix(|compiler| compiler.binary(), Precedence::Comparison), // less
     ParseRule::infix(|compiler| compiler.binary(), Precedence::Comparison), // less equal
     ParseRule::neither(),                                                // identifier
-    ParseRule::neither(),                                                // string
+    ParseRule::prefix(|compiler| compiler.string(), Precedence::None),   // string
     ParseRule::prefix(|compiler| compiler.number(), Precedence::None),   // number
     ParseRule::neither(),                                                // and
     ParseRule::neither(),                                                // class

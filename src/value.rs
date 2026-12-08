@@ -1,8 +1,9 @@
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Bool(bool),
     Nil,
     Number(f64),
+    String(String),
 }
 
 impl Value {
@@ -26,6 +27,7 @@ impl std::fmt::Display for Value {
             Value::Bool(b) => write!(f, "{b}"),
             Value::Nil => write!(f, "nil"),
             Value::Number(n) => write!(f, "{n}"),
+            Value::String(s) => write!(f, "{s}"),
         }
     }
 }
