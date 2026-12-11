@@ -32,8 +32,10 @@ impl<'a> Compiler<'a> {
 
     pub fn compile(mut self) -> Result<(), Error> {
         self.advance();
-        self.expression();
-        self.consume(TokenType::Eof, "Expect end of expression.");
+
+        while !self.r#match(TokenType::Eof) {
+            self.declaration();
+        }
 
         let result = match self.error {
             Some(err) => Err(err),
@@ -47,10 +49,12 @@ impl<'a> Compiler<'a> {
 
     fn parse_precedence(&mut self, precedence: Precedence) {
         self.advance();
+        let can_assign = precedence <= Precedence::Assignment;
+
         let prefix_rule = self.parser.get_rule(self.parser.previous.ttype).prefix;
 
         if let Some(prefix_fn) = prefix_rule {
-            prefix_fn(self)
+            prefix_fn(self, can_assign);
         } else {
             self.error("Expect expression.");
             return;
@@ -60,13 +64,65 @@ impl<'a> Compiler<'a> {
             self.advance();
             let infix_rule = self.parser.get_rule(self.parser.previous.ttype).infix;
             if let Some(infix_fn) = infix_rule {
-                infix_fn(self);
+                infix_fn(self, can_assign);
             }
+        }
+
+        if can_assign && self.r#match(TokenType::Equal) {
+            self.error("Invalid assignment target.");
         }
     }
 
     fn expression(&mut self) {
         self.parse_precedence(Precedence::Assignment);
+    }
+
+    fn declaration(&mut self) {
+        if self.r#match(TokenType::Var) {
+            self.var_declaration();
+        } else {
+            self.statement();
+        }
+
+        if self.panic_mode {
+            self.synchronize();
+        }
+    }
+
+    fn var_declaration(&mut self) {
+        let global = self.parse_variable("Expect variable name.");
+
+        if self.r#match(TokenType::Equal) {
+            self.expression();
+        } else {
+            self.emit_byte(OpCode::Nil as u8);
+        }
+        self.consume(
+            TokenType::Semicolon,
+            "Expect ';' after variable declaration.",
+        );
+
+        self.define_variable(global)
+    }
+
+    fn statement(&mut self) {
+        if self.r#match(TokenType::Print) {
+            self.print_statement()
+        } else {
+            self.expression_statement()
+        }
+    }
+
+    fn print_statement(&mut self) {
+        self.expression();
+        self.consume(TokenType::Semicolon, "Expect ';' after value.");
+        self.emit_byte(OpCode::Print as u8);
+    }
+
+    fn expression_statement(&mut self) {
+        self.expression();
+        self.consume(TokenType::Semicolon, "Expect ';' after expression.");
+        self.emit_byte(OpCode::Pop as u8);
     }
 
     fn number(&mut self) {
@@ -130,6 +186,73 @@ impl<'a> Compiler<'a> {
             TokenType::True => self.emit_byte(OpCode::True as u8),
             _ => (),
         }
+    }
+
+    fn variable(&mut self, can_assign: bool) {
+        self.named_variable(self.parser.previous, can_assign)
+    }
+
+    fn named_variable(&mut self, token: Token, can_assign: bool) {
+        let arg = self.identifier_constant(token);
+
+        if can_assign && self.r#match(TokenType::Equal) {
+            self.expression();
+            self.emit_bytes(OpCode::SetGlobal as u8, arg);
+        } else {
+            self.emit_bytes(OpCode::GetGlobal as u8, arg);
+        }
+    }
+
+    fn synchronize(&mut self) {
+        self.panic_mode = false;
+
+        while self.parser.current.ttype != TokenType::Eof {
+            if self.parser.previous.ttype == TokenType::Semicolon {
+                return;
+            }
+
+            match self.parser.current.ttype {
+                TokenType::Class
+                | TokenType::Fun
+                | TokenType::Var
+                | TokenType::For
+                | TokenType::If
+                | TokenType::While
+                | TokenType::Print
+                | TokenType::Return => {
+                    return;
+                }
+                _ => (),
+            }
+
+            self.advance();
+        }
+    }
+
+    fn parse_variable(&mut self, error: &str) -> u8 {
+        self.consume(TokenType::Identifier, error);
+        self.identifier_constant(self.parser.previous)
+    }
+
+    fn define_variable(&mut self, global: u8) {
+        self.emit_bytes(OpCode::DefineGlobal as u8, global);
+    }
+
+    fn identifier_constant(&mut self, token: Token) -> u8 {
+        self.make_constant(Value::String(token.lexeme.to_string()))
+    }
+
+    fn r#match(&mut self, ttype: TokenType) -> bool {
+        if self.check(ttype) {
+            self.advance();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn check(&self, ttype: TokenType) -> bool {
+        self.parser.current.ttype == ttype
     }
 
     fn advance(&mut self) {
@@ -227,6 +350,13 @@ impl<'a> Compiler<'a> {
         );
 
         self.panic_mode = true;
-        self.error = Some(Error::Scanner(error));
+        self.error = Some(Error::Scanner);
     }
+}
+
+#[test]
+fn test() {
+    let a = "game some text between game";
+
+    println!("{} == {} is {}", &a[..4], &a[23..], &a[..4] == &a[23..]);
 }

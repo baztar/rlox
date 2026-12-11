@@ -12,7 +12,7 @@ impl<'a> Parser<'a> {
     }
 }
 
-pub type ParseFn = fn(&mut Compiler);
+pub type ParseFn = fn(&mut Compiler, bool);
 
 #[derive(Debug, Clone, Copy)]
 pub struct ParseRule {
@@ -56,50 +56,53 @@ impl ParseRule {
 }
 
 const RULES: [ParseRule; 40] = [
-    ParseRule::prefix(|compiler| compiler.grouping(), Precedence::None), // left paren
-    ParseRule::neither(),                                                // right paren
-    ParseRule::neither(),                                                // left brace
-    ParseRule::neither(),                                                // right brace
-    ParseRule::neither(),                                                // comma
-    ParseRule::neither(),                                                // dot
+    ParseRule::prefix(|compiler, _| compiler.grouping(), Precedence::None), // left paren
+    ParseRule::neither(),                                                   // right paren
+    ParseRule::neither(),                                                   // left brace
+    ParseRule::neither(),                                                   // right brace
+    ParseRule::neither(),                                                   // comma
+    ParseRule::neither(),                                                   // dot
     ParseRule::both(
-        |compiler| compiler.unary(),
-        |compiler| compiler.binary(),
+        |compiler, _| compiler.unary(),
+        |compiler, _| compiler.binary(),
         Precedence::Term,
     ), // minus
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Term),    // plus
-    ParseRule::neither(),                                                // semicolon
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Factor),  // slash
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Factor),  // star
-    ParseRule::prefix(|compiler| compiler.unary(), Precedence::None),    // bang
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Equality), // bang equal
-    ParseRule::neither(),                                                // equal
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Equality), // equal equal
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Comparison), // greater
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Comparison), // greater equal
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Comparison), // less
-    ParseRule::infix(|compiler| compiler.binary(), Precedence::Comparison), // less equal
-    ParseRule::neither(),                                                // identifier
-    ParseRule::prefix(|compiler| compiler.string(), Precedence::None),   // string
-    ParseRule::prefix(|compiler| compiler.number(), Precedence::None),   // number
-    ParseRule::neither(),                                                // and
-    ParseRule::neither(),                                                // class
-    ParseRule::neither(),                                                // else
-    ParseRule::prefix(|compiler| compiler.literal(), Precedence::None),  // false
-    ParseRule::neither(),                                                // for
-    ParseRule::neither(),                                                // fun
-    ParseRule::neither(),                                                // if
-    ParseRule::prefix(|compiler| compiler.literal(), Precedence::None),  // nil
-    ParseRule::neither(),                                                // or
-    ParseRule::neither(),                                                // print
-    ParseRule::neither(),                                                // return
-    ParseRule::neither(),                                                // super
-    ParseRule::neither(),                                                // this
-    ParseRule::prefix(|compiler| compiler.literal(), Precedence::None),  // true
-    ParseRule::neither(),                                                // var
-    ParseRule::neither(),                                                // while
-    ParseRule::neither(),                                                // error
-    ParseRule::neither(),                                                // eof
+    ParseRule::infix(|compiler, _| compiler.binary(), Precedence::Term),    // plus
+    ParseRule::neither(),                                                   // semicolon
+    ParseRule::infix(|compiler, _| compiler.binary(), Precedence::Factor),  // slash
+    ParseRule::infix(|compiler, _| compiler.binary(), Precedence::Factor),  // star
+    ParseRule::prefix(|compiler, _| compiler.unary(), Precedence::None),    // bang
+    ParseRule::infix(|compiler, _| compiler.binary(), Precedence::Equality), // bang equal
+    ParseRule::neither(),                                                   // equal
+    ParseRule::infix(|compiler, _| compiler.binary(), Precedence::Equality), // equal equal
+    ParseRule::infix(|compiler, _| compiler.binary(), Precedence::Comparison), // greater
+    ParseRule::infix(|compiler, _| compiler.binary(), Precedence::Comparison), // greater equal
+    ParseRule::infix(|compiler, _| compiler.binary(), Precedence::Comparison), // less
+    ParseRule::infix(|compiler, _| compiler.binary(), Precedence::Comparison), // less equal
+    ParseRule::prefix(
+        |compiler, can_assign| compiler.variable(can_assign),
+        Precedence::None,
+    ), // identifier
+    ParseRule::prefix(|compiler, _| compiler.string(), Precedence::None),   // string
+    ParseRule::prefix(|compiler, _| compiler.number(), Precedence::None),   // number
+    ParseRule::neither(),                                                   // and
+    ParseRule::neither(),                                                   // class
+    ParseRule::neither(),                                                   // else
+    ParseRule::prefix(|compiler, _| compiler.literal(), Precedence::None),  // false
+    ParseRule::neither(),                                                   // for
+    ParseRule::neither(),                                                   // fun
+    ParseRule::neither(),                                                   // if
+    ParseRule::prefix(|compiler, _| compiler.literal(), Precedence::None),  // nil
+    ParseRule::neither(),                                                   // or
+    ParseRule::neither(),                                                   // print
+    ParseRule::neither(),                                                   // return
+    ParseRule::neither(),                                                   // super
+    ParseRule::neither(),                                                   // this
+    ParseRule::prefix(|compiler, _| compiler.literal(), Precedence::None),  // true
+    ParseRule::neither(),                                                   // var
+    ParseRule::neither(),                                                   // while
+    ParseRule::neither(),                                                   // error
+    ParseRule::neither(),                                                   // eof
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]

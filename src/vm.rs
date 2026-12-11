@@ -1,11 +1,14 @@
+use std::collections::HashMap;
+
 use crate::chunk::{Chunk, OpCode};
-use crate::compiler::{self, Compiler};
+use crate::compiler::Compiler;
 use crate::value::Value;
 
 pub struct Vm {
     stack: Vec<Value>,
     chunk: Chunk,
     ip: usize,
+    globals: HashMap<String, Value>,
 }
 
 impl Vm {
@@ -14,13 +17,14 @@ impl Vm {
             stack: Vec::new(),
             chunk: Chunk::new(),
             ip: 0,
+            globals: HashMap::new(),
         }
     }
 
     pub fn interpret(&mut self, source: &str) -> Result<(), Error> {
         let mut chunk = Chunk::new();
         let compiler = Compiler::new(source, &mut chunk);
-        compiler.compile().map_err(Error::Compile)?;
+        compiler.compile().map_err(|_| Error::Compile)?;
 
         self.chunk = chunk;
         self.ip = 0;
@@ -64,6 +68,44 @@ impl Vm {
                 OpCode::Nil => self.push(Value::Nil),
                 OpCode::True => self.push(Value::Bool(true)),
                 OpCode::False => self.push(Value::Bool(false)),
+                OpCode::Pop => {
+                    self.pop()?;
+                }
+                OpCode::GetGlobal => {
+                    if let Value::String(name) = self.read_constant().clone() {
+                        // todo: avoid cloning
+                        if let Some(value) = self.globals.get(&name) {
+                            self.push(value.clone());
+                        } else {
+                            return Err(
+                                self.runtime_error(&format!("Undefined variable '{name}'."))
+                            );
+                        }
+                    } else {
+                        unreachable!("Variable identifier is not a string.")
+                    }
+                }
+                OpCode::DefineGlobal => {
+                    let name = self.read_constant().clone();
+                    if let Value::String(name) = name {
+                        let value = self.pop()?;
+                        self.globals.insert(name, value);
+                    } else {
+                        unreachable!("Variable identifier is not a string.")
+                    }
+                }
+                OpCode::SetGlobal => {
+                    let name = self.read_constant().clone();
+                    if let Value::String(name) = name {
+                        if self.globals.contains_key(&name) {
+                            self.globals.insert(name, self.peek(0).clone());
+                        } else {
+                            return Err(self.runtime_error(&format!("Undefined variable '{name}'")));
+                        }
+                    } else {
+                        unreachable!("Variable identifier is not a string.")
+                    }
+                }
                 OpCode::Equal => {
                     let b = self.pop()?;
                     let a = self.pop()?;
@@ -107,8 +149,10 @@ impl Vm {
                         return Err(self.runtime_error("Operand must be a number."));
                     }
                 }
-                OpCode::Return => {
+                OpCode::Print => {
                     println!("{:.6}", self.pop()?);
+                }
+                OpCode::Return => {
                     return Ok(());
                 }
             }
@@ -153,6 +197,7 @@ impl Vm {
 
 #[derive(Debug)]
 pub enum Error {
-    Compile(compiler::Error),
+    // Compile(compiler::Error),
+    Compile,
     Runtime,
 }
