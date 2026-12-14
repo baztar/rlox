@@ -71,6 +71,14 @@ impl Vm {
                 OpCode::Pop => {
                     self.pop()?;
                 }
+                OpCode::GetLocal => {
+                    let slot = self.read_byte() as usize;
+                    self.push(self.stack[slot].clone());
+                }
+                OpCode::SetLocal => {
+                    let slot = self.read_byte() as usize;
+                    self.stack[slot] = self.peek(0).clone();
+                }
                 OpCode::GetGlobal => {
                     if let Value::String(name) = self.read_constant().clone() {
                         // todo: avoid cloning

@@ -1,11 +1,15 @@
 use crate::chunk::{Chunk, OpCode};
 pub use crate::compiler::error::Error;
+use crate::compiler::local::Local;
 use crate::compiler::parser::{Parser, Precedence};
 use crate::scanner::{self, Scanner, Token, TokenType};
 use crate::value::Value;
 
 mod error;
+mod local;
 mod parser;
+
+const U8_COUNT: usize = u8::MAX as usize + 1;
 
 pub struct Compiler<'a> {
     scanner: Scanner<'a>,
@@ -13,6 +17,8 @@ pub struct Compiler<'a> {
     error: Option<Error>,
     panic_mode: bool,
     compiling_chunk: &'a mut Chunk,
+    locals: Vec<Local<'a>>,
+    scope_depth: usize,
 }
 
 impl<'a> Compiler<'a> {
@@ -27,6 +33,8 @@ impl<'a> Compiler<'a> {
             error: None,
             panic_mode: false,
             compiling_chunk,
+            locals: Vec::new(),
+            scope_depth: 0,
         }
     }
 
@@ -108,6 +116,10 @@ impl<'a> Compiler<'a> {
     fn statement(&mut self) {
         if self.r#match(TokenType::Print) {
             self.print_statement()
+        } else if self.r#match(TokenType::LeftBrace) {
+            self.begin_scope();
+            self.block();
+            self.end_scope();
         } else {
             self.expression_statement()
         }
@@ -117,6 +129,14 @@ impl<'a> Compiler<'a> {
         self.expression();
         self.consume(TokenType::Semicolon, "Expect ';' after value.");
         self.emit_byte(OpCode::Print as u8);
+    }
+
+    fn block(&mut self) {
+        while !self.check(TokenType::RightBrace) && !self.check(TokenType::Eof) {
+            self.declaration();
+        }
+
+        self.consume(TokenType::RightBrace, "Expect '}' after block.");
     }
 
     fn expression_statement(&mut self) {
@@ -193,14 +213,35 @@ impl<'a> Compiler<'a> {
     }
 
     fn named_variable(&mut self, token: Token, can_assign: bool) {
-        let arg = self.identifier_constant(token);
+        let (arg, get_op, set_op) = if let Some(local) = self.resolve_local(token) {
+            (local, OpCode::GetLocal, OpCode::SetLocal)
+        } else {
+            (
+                self.identifier_constant(token),
+                OpCode::GetGlobal,
+                OpCode::SetGlobal,
+            )
+        };
 
         if can_assign && self.r#match(TokenType::Equal) {
             self.expression();
-            self.emit_bytes(OpCode::SetGlobal as u8, arg);
+            self.emit_bytes(set_op as u8, arg);
         } else {
-            self.emit_bytes(OpCode::GetGlobal as u8, arg);
+            self.emit_bytes(get_op as u8, arg);
         }
+    }
+
+    fn resolve_local(&mut self, token: Token) -> Option<u8> {
+        for (i, local) in self.locals.iter().enumerate().rev() {
+            if token.lexeme == local.name.lexeme {
+                if !local.initialized {
+                    self.error("Can't read local variable in its own initializer.");
+                }
+                return Some(i as u8);
+            }
+        }
+
+        None
     }
 
     fn synchronize(&mut self) {
@@ -229,13 +270,79 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    fn begin_scope(&mut self) {
+        self.scope_depth += 1;
+    }
+
+    fn end_scope(&mut self) {
+        self.scope_depth -= 1;
+
+        while !self.locals.is_empty() && self.locals[self.locals.len() - 1].depth > self.scope_depth
+        {
+            self.emit_byte(OpCode::Pop as u8);
+            self.locals.pop();
+        }
+    }
+
     fn parse_variable(&mut self, error: &str) -> u8 {
         self.consume(TokenType::Identifier, error);
+
+        self.declare_variable();
+        if self.scope_depth > 0 {
+            return 0;
+        }
+
         self.identifier_constant(self.parser.previous)
     }
 
     fn define_variable(&mut self, global: u8) {
+        if self.scope_depth > 0 {
+            self.locals
+                .last_mut()
+                .expect("Trying to initialize non-existent variable.")
+                .initialize();
+
+            return;
+        }
+
         self.emit_bytes(OpCode::DefineGlobal as u8, global);
+    }
+
+    fn declare_variable(&mut self) {
+        let mut same_variable = false;
+
+        if self.scope_depth == 0 {
+            return;
+        }
+
+        let name = self.parser.previous;
+
+        for local in self.locals.iter().rev() {
+            if local.initialized && local.depth < self.scope_depth {
+                break;
+            }
+
+            if name.lexeme == local.name.lexeme {
+                same_variable = true;
+                break;
+            }
+        }
+
+        if same_variable {
+            self.error("Already a variable with this name in this scope.");
+        }
+
+        self.add_local(name);
+    }
+
+    fn add_local(&mut self, name: Token<'a>) {
+        if self.locals.len() > U8_COUNT {
+            self.error("Too many local variables in function.");
+            return;
+        }
+
+        let local = Local::new(name, self.scope_depth);
+        self.locals.push(local)
     }
 
     fn identifier_constant(&mut self, token: Token) -> u8 {
@@ -352,11 +459,4 @@ impl<'a> Compiler<'a> {
         self.panic_mode = true;
         self.error = Some(Error::Scanner);
     }
-}
-
-#[test]
-fn test() {
-    let a = "game some text between game";
-
-    println!("{} == {} is {}", &a[..4], &a[23..], &a[..4] == &a[23..]);
 }

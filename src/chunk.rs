@@ -54,6 +54,8 @@ impl Chunk {
             OpCode::True => self.simple_instruction(instruction, offset),
             OpCode::False => self.simple_instruction(instruction, offset),
             OpCode::Pop => self.simple_instruction(instruction, offset),
+            OpCode::GetLocal => self.byte_instruction(instruction, offset),
+            OpCode::SetLocal => self.byte_instruction(instruction, offset),
             OpCode::GetGlobal => self.constant_instruction(instruction, offset),
             OpCode::DefineGlobal => self.constant_instruction(instruction, offset),
             OpCode::SetGlobal => self.constant_instruction(instruction, offset),
@@ -89,6 +91,13 @@ impl Chunk {
 
         offset + 1
     }
+
+    #[cfg(any(feature = "trace", feature = "dump"))]
+    fn byte_instruction(&self, code: OpCode, offset: usize) -> usize {
+        println!("{:<16} {:>4}", code.to_string(), self.code[offset + 1]);
+
+        offset + 2
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -99,6 +108,8 @@ pub enum OpCode {
     True,
     False,
     Pop,
+    GetLocal,
+    SetLocal,
     GetGlobal,
     DefineGlobal,
     SetGlobal,
@@ -123,20 +134,22 @@ impl From<u8> for OpCode {
             2 => Self::True,
             3 => Self::False,
             4 => Self::Pop,
-            5 => Self::GetGlobal,
-            6 => Self::DefineGlobal,
-            7 => Self::SetGlobal,
-            8 => Self::Equal,
-            9 => Self::Greater,
-            10 => Self::Less,
-            11 => Self::Add,
-            12 => Self::Subtract,
-            13 => Self::Multiply,
-            14 => Self::Divide,
-            15 => Self::Not,
-            16 => Self::Negate,
-            17 => Self::Print,
-            18 => Self::Return,
+            5 => Self::GetLocal,
+            6 => Self::SetLocal,
+            7 => Self::GetGlobal,
+            8 => Self::DefineGlobal,
+            9 => Self::SetGlobal,
+            10 => Self::Equal,
+            11 => Self::Greater,
+            12 => Self::Less,
+            13 => Self::Add,
+            14 => Self::Subtract,
+            15 => Self::Multiply,
+            16 => Self::Divide,
+            17 => Self::Not,
+            18 => Self::Negate,
+            19 => Self::Print,
+            20 => Self::Return,
             _ => unreachable!(),
         }
     }
